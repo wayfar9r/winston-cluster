@@ -1,66 +1,64 @@
 #!/usr/bin/env node
 
-var cluster = require("cluster");
-var winston = require("winston");
-var WinstonCluster = require("./lib/winston-cluster").WinstonCluster;
+import process from "node:process";
 
-var logLevel = "info";
+process.on("uncaughtException", function (err) {
+  console.error(`Uncaught exception: ${err} ${err.stack}`);
+});
 
-if (cluster.isMaster) {
-  // For multiple logger instances, they should be provided names.  Those
-  // names need to be passed into the Cluster prototype, as well as the
-  // binding.
-  var firstLoggerName = "first-logger";
-  var secondLoggerName = "second-logger";
+import cluster, { isPrimary } from "cluster";
+import winston from "winston";
+import WinstonCluster from "./lib/winston-cluster.js";
 
+const logLevel = "info";
+
+if (cluster.isPrimary) {
   // Create parent thread logger
   // Other transports (ie. file writing) should be bound to this
-  var firstLogger = new winston.Logger({
+  const firstLogger = winston.createLogger({
     transports: [
-      new winston.transports.Console(
-        {
-          level: logLevel,
-        },
-        firstLoggerName
-      ),
+      new winston.transports.Console({
+        level: logLevel,
+      }),
     ],
   });
 
-  var secondLogger = new winston.Logger({
+  const secondLogger = winston.createLogger({
     transports: [
-      new winston.transports.Console(
-        {
-          level: logLevel,
-        },
-        secondLoggerName
-      ),
+      new winston.transports.Console({
+        level: logLevel,
+      }),
     ],
   });
 
   // Start child threads
-  var cpuCount = require("os").cpus().length;
-  for (var i = 0; i < cpuCount; i++) {
+  const cpuCount = (await import("os")).cpus().length;
+  for (let i = 0; i < cpuCount; i++) {
     cluster.fork();
   }
 
   // Bind event listeners to child threads using the local logger instance
-  WinstonCluster.bindMultipleListeners([
-    { logger: firstLogger, loggerName: firstLoggerName },
-    { logger: secondLogger, loggerName: secondLoggerName },
-  ]);
+  WinstonCluster.bindListeners([firstLogger, secondLogger]);
 
   // Logging works as normal in the main thread
-  logger.info("Started server!");
+  // logger.info("Started server!");
 
   // Server thread logic here
   // ...
+  //
+
+  setTimeout(() => {
+    Object.keys(cluster.workers).forEach((id) => {
+      cluster.workers[id].disconnect();
+    });
+  }, 1000);
 } else {
   // Create a new logger instance for the child thread using the cluster transport to
   // send data back to the parent thread.
   // Note that log level must also be set here to avoid filtering prior to sending logs back
-  var logger = new winston.Logger({
+  const logger = winston.createLogger({
     transports: [
-      new winston.transports.Cluster({
+      new WinstonCluster({
         level: logLevel,
       }),
     ],

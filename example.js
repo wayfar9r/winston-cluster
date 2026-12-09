@@ -1,15 +1,21 @@
 #!/usr/bin/env node
 
-var cluster = require("cluster");
-var winston = require("winston");
-var WinstonCluster = require("./lib/winston-cluster").WinstonCluster;
+import process from "node:process";
 
-var logLevel = "info";
+process.on("uncaughtException", function (err) {
+  console.error(`Uncaught exception: ${err}`);
+});
 
-if (cluster.isMaster) {
+import cluster from "cluster";
+import winston from "winston";
+import WinstonCluster from "./lib/winston-cluster.js";
+
+const logLevel = "info";
+
+if (cluster.isPrimary) {
   // Create parent thread logger
   // Other transports (ie. file writing) should be bound to this
-  var logger = new winston.Logger({
+  const logger = winston.createLogger({
     transports: [
       new winston.transports.Console({
         level: logLevel,
@@ -18,8 +24,8 @@ if (cluster.isMaster) {
   });
 
   // Start child threads
-  var cpuCount = require("os").cpus().length;
-  for (var i = 0; i < cpuCount; i++) {
+  const cpuCount = (await import("os")).cpus().length;
+  for (let i = 0; i < cpuCount; i++) {
     cluster.fork();
   }
 
@@ -31,13 +37,18 @@ if (cluster.isMaster) {
 
   // Server thread logic here
   // ...
+  setTimeout(() => {
+    Object.keys(cluster.workers).forEach(function (id) {
+      cluster.workers[id].disconnect();
+    });
+  }, 1000);
 } else {
   // Create a new logger instance for the child thread using the cluster transport to
   // send data back to the parent thread.
   // Note that log level must also be set here to avoid filtering prior to sending logs back
-  var logger = new winston.Logger({
+  const logger = winston.createLogger({
     transports: [
-      new winston.transports.Cluster({
+      new WinstonCluster({
         level: logLevel,
       }),
     ],

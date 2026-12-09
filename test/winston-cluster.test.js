@@ -1,104 +1,97 @@
-var assert = require("assert");
-var os = require("os");
-var cluster = require("cluster");
+import assert from "node:assert";
+import os from "node:os";
+import cluster from "node:cluster";
+import { describe, beforeEach, after, before, it } from "node:test";
+import WinstonCluster from "../lib/winston-cluster.js";
 
 //TODO: how to test with clustering ..?
 //Datastore testing
 describe("Winston Cluster Tests", function () {
-  before(function (done) {
-    cluster.setupMaster({
+  before(function () {
+    cluster.setupPrimary({
       exec: "./test/test-worker.js",
     });
 
-    var cpuCount = os.cpus().length;
-
-    for (var i = 0; i < cpuCount; i++) {
+    for (let i = 0; i < os.cpus().length; i++) {
       cluster.fork();
     }
-
-    done();
   });
 
-  after(function (done) {
-    for (var id in cluster.workers) {
-      var worker = cluster.workers[id];
-
+  after(function () {
+    for (const id in cluster.workers) {
+      const worker = cluster.workers[id];
       worker.send("shutdown");
       worker.disconnect();
-      timeout = setTimeout(function () {
-        worker.kill();
-      }, 2000);
+      worker.kill();
     }
-
-    done();
   });
 
-  it("is cluster master", function (done) {
-    assert.strictEqual(true, cluster.isMaster);
-    done();
+  it("is cluster master", { skip: false }, async function () {
+    assert.strictEqual(true, cluster.isPrimary);
   });
 
-  it("can bind to cluster threads", function (done) {
-    done();
-  });
+  it("can bind to cluster threads", { skip: false }, async function () {});
 
-  it("can send log events from worker to manager", function (done) {
-    var promises = [];
+  it(
+    "should throw an error",
+    { skip: true, expectFailure: "provided logger doesn't have 'log' method" },
+    function () {
+      WinstonCluster.bindListeners();
+    },
+  );
 
-    for (var id in cluster.workers) {
-      var worker = cluster.workers[id];
+  it(
+    "can send log events from worker to manager",
+    { skip: false },
+    async function () {
+      const promises = [];
 
-      var p = new Promise(function (resolve, reject) {
-        //Setup message
-        var message = {
-          type: "log",
-          loggerName: "test-logger",
-          level: "info",
-          message: "test message",
-          meta: {
+      for (const id in cluster.workers) {
+        const worker = cluster.workers[id];
+
+        const p = new Promise(function (resolve, reject) {
+          //Setup message
+          const message = {
+            type: "log",
+            level: "info",
+            message: "test message",
             test: "wooo",
-          },
-        };
+          };
 
-        //Bind handler
-        worker.on("message", function (msg) {
-          assert.strictEqual(message.type, msg.type, "message.cmd != msg.cmd");
-          assert.strictEqual(
-            message.loggerName,
-            msg.loggerName,
-            "message.loggerName != msg.loggerName"
-          );
-          assert.strictEqual(
-            message.level,
-            msg.level,
-            "message.level != msg.level"
-          );
-          assert.strictEqual(
-            message.message,
-            msg.msg,
-            "message.message != msg.msg"
-          );
-          assert.strictEqual(
-            message.meta.test,
-            msg.meta.test,
-            "message.meta.test != msg.meta.test"
-          );
+          //Bind handler
+          worker.on("message", function (msg) {
+            assert.strictEqual(
+              message.type,
+              msg.type,
+              "message.type != msg.type",
+            );
+            assert.strictEqual(
+              message.level,
+              msg.level,
+              "message.level != msg.level",
+            );
+            assert.strictEqual(
+              message.message,
+              msg.message,
+              "message.message != msg.msg",
+            );
+            assert.strictEqual(
+              message.test,
+              msg.test,
+              "message.test != msg.test",
+            );
 
-          //Remove handler
-          worker.on("message", function (msg) {});
+            resolve();
+          });
 
-          resolve();
+          //Send message to worker to cause worker to write to winston instance
+          worker.send(message);
         });
 
-        //Send message to worker to cause worker to write to winston instance
-        worker.send(message);
-      });
+        promises.push(p);
+      }
 
-      promises.push(p);
-    }
-
-    Promise.all(promises).then(function () {
-      done();
-    });
-  });
+      await Promise.all(promises);
+    },
+  );
 });

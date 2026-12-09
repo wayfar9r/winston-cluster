@@ -1,42 +1,47 @@
 #!/usr/bin/env node
 
-var winston = require("winston");
-var WinstonCluster = require("../lib/winston-cluster.js").WinstonCluster;
+process.on("uncaughtException", function (err) {
+  console.error(`Exception: ${err}`);
+});
 
-var logger = winston.createLogger({
+import winston from "winston";
+import WinstonCluster from "../lib/winston-cluster.js";
+
+const logger = winston.createLogger({
   transports: [
-    new WinstonCluster(
-      {
-        level: "info",
-      },
-      "test-logger"
-    ),
+    new WinstonCluster({
+      level: "info",
+    }),
   ],
 });
 
-var run = (exports.run = function () {
+export const run = function () {
   var i = 0;
 
   process.on("message", function (message) {
+    const level = message.level;
+    const msg = message.message;
+    delete message.level;
+    delete message.message;
     if (message.type === "log") {
-      logger.log(message.level, message.message, message.meta, callback);
+      logger.log(level, msg, message);
     } else if (message.type === "shutdown") {
       process.exit(0);
     }
   });
 
   return 0;
-});
+};
 
-var callbackDone = false;
+let callbackDone = false;
 
-var getCallbackDone = (exports.getCallbackDone = function () {
+export const getCallbackDone = function () {
   return callbackDone;
-});
+};
 
-var clearCallbackDone = (exports.clearCallbackDone = function () {
+export const clearCallbackDone = function () {
   callbackDone = false;
-});
+};
 
 function callback() {
   callbackDone = true;
