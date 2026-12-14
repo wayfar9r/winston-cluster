@@ -23,7 +23,9 @@
   },
   "homepage": "https://github.com/wayfar9r/winston-cluster#readme",
   "dependencies": {
-    "winston": "^3.19.0",
     "winston-transport": "^4.9.0"
+  },
+  "devDependencies": {
+    "winston": "^3.19.0"
   }
 }

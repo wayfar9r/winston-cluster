@@ -6,7 +6,7 @@ process.on("uncaughtException", function (err) {
   console.error(`Uncaught exception: ${err} ${err.stack}`);
 });
 
-import cluster, { isPrimary } from "cluster";
+import cluster, { isPrimary } from "node:cluster";
 import winston from "winston";
 import WinstonCluster from "./lib/winston-cluster.js";
 
